@@ -128,18 +128,21 @@ func startSimulatedTOTPServer(t *testing.T, publicKeyCallback func(ssh.ConnMetad
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		conn, err := listener.Accept()
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-		_, chans, reqs, err := ssh.NewServerConn(conn, serverConfig)
-		if err != nil {
-			return
-		}
-		go ssh.DiscardRequests(reqs)
-		for ch := range chans {
-			_ = ch.Reject(ssh.Prohibited, "no sessions in simulated server")
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			_, chans, reqs, err := ssh.NewServerConn(conn, serverConfig)
+			if err != nil {
+				_ = conn.Close()
+				continue
+			}
+			go ssh.DiscardRequests(reqs)
+			for ch := range chans {
+				_ = ch.Reject(ssh.Prohibited, "no sessions in simulated server")
+			}
+			_ = conn.Close()
 		}
 	}()
 	return listener.Addr().String(), func() {

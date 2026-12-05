@@ -45,12 +45,35 @@ func Connect(name string, server config.Server) (*ssh.Client, error) {
 	cfg := &ssh.ClientConfig{User: server.Username, Auth: methods, HostKeyCallback: ssh.InsecureIgnoreHostKey(), Timeout: 15 * time.Second}
 	addr := net.JoinHostPort(host, fmt.Sprint(server.Port))
 	log.Printf("connecting to SSH server %s as %s", addr, server.Username)
-	client, err := ssh.Dial("tcp", addr, cfg)
+	client, err := dialSSH(addr, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("ssh authentication/connect failed; check auth credentials, TOTP seed, and local/server time: %w", err)
 	}
 	log.Printf("SSH connection established for %s", name)
 	return client, nil
+}
+
+func dialSSH(addr string, cfg *ssh.ClientConfig) (*ssh.Client, error) {
+	conn, err := net.DialTimeout("tcp", addr, cfg.Timeout)
+	if err != nil {
+		return nil, err
+	}
+	if cfg.Timeout > 0 {
+		if err := conn.SetDeadline(time.Now().Add(cfg.Timeout)); err != nil {
+			_ = conn.Close()
+			return nil, err
+		}
+	}
+	connection, channels, requests, err := ssh.NewClientConn(conn, addr, cfg)
+	if err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	if err := conn.SetDeadline(time.Time{}); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return ssh.NewClient(connection, channels, requests), nil
 }
 
 func authMethods(server config.Server, keyboard ssh.AuthMethod) ([]ssh.AuthMethod, error) {
@@ -105,7 +128,13 @@ func expandPath(path string) (string, error) {
 	return path, nil
 }
 
+const keepaliveTimeout = 10 * time.Second
+
 func StartKeepalive(done <-chan struct{}, client *ssh.Client, interval time.Duration) {
+	startKeepalive(done, client, interval, keepaliveTimeout)
+}
+
+func startKeepalive(done <-chan struct{}, client *ssh.Client, interval, timeout time.Duration) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -113,12 +142,27 @@ func StartKeepalive(done <-chan struct{}, client *ssh.Client, interval time.Dura
 		case <-done:
 			return
 		case <-ticker.C:
-			_, _, err := client.SendRequest("keepalive@openssh.com", true, nil)
-			if err != nil {
+			if err := Check(client, timeout); err != nil {
 				log.Printf("keepalive failed: %v", err)
 				_ = client.Close()
 				return
 			}
 		}
+	}
+}
+
+func Check(client *ssh.Client, timeout time.Duration) error {
+	result := make(chan error, 1)
+	go func() {
+		_, _, err := client.SendRequest("keepalive@openssh.com", true, nil)
+		result <- err
+	}()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case err := <-result:
+		return err
+	case <-timer.C:
+		return fmt.Errorf("keepalive response timed out after %s", timeout)
 	}
 }

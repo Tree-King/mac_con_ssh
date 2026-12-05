@@ -80,6 +80,7 @@ type serverRuntime struct {
 	running      bool
 	last         string
 	stats        *forward.Stats
+	monitor      *runner.SessionMonitor
 	lastUpload   uint64
 	lastDownload uint64
 	lastSample   time.Time
@@ -163,8 +164,14 @@ func (p *controlPanel) startTicker() {
 	go func() {
 		t := time.NewTicker(time.Second)
 		defer t.Stop()
+		elapsed := 0
 		for range t.C {
 			p.sampleRuntimeStats()
+			elapsed++
+			if elapsed >= 15 {
+				elapsed = 0
+				p.app.QueueUpdateDraw(func() { p.checkAll() })
+			}
 		}
 	}()
 }
@@ -360,6 +367,9 @@ func (p *controlPanel) buildDiagnostics(name string, s config.Server) (string, s
 	if !p.checkSSH(&b, name, s) {
 		healthy = false
 	}
+	if p.isRunning(name) && !p.checkCurrentSession(&b, name) {
+		healthy = false
+	}
 	return healthSummary(healthy), b.String()
 }
 
@@ -393,6 +403,27 @@ func (p *controlPanel) isRunning(name string) bool {
 	defer p.mu.Unlock()
 	rt := p.statuses[name]
 	return rt != nil && rt.running
+}
+
+func (p *controlPanel) checkCurrentSession(b *strings.Builder, name string) bool {
+	p.mu.Lock()
+	rt := p.statuses[name]
+	var monitor *runner.SessionMonitor
+	if rt != nil {
+		monitor = rt.monitor
+	}
+	p.mu.Unlock()
+	if monitor == nil {
+		fmt.Fprintln(b, "\n[red]当前 SSH 会话监控不可用[-]")
+		return false
+	}
+	start := time.Now()
+	if err := monitor.Check(3 * time.Second); err != nil {
+		fmt.Fprintf(b, "\n[red]当前 SSH 会话已失效:[-] %s\n", tview.Escape(err.Error()))
+		return false
+	}
+	fmt.Fprintf(b, "\n[green]当前 SSH 会话响应正常[-]（%s）\n", time.Since(start).Round(time.Millisecond))
+	return true
 }
 
 func (p *controlPanel) checkSSH(b *strings.Builder, name string, s config.Server) bool {
@@ -453,7 +484,8 @@ func (p *controlPanel) startSelected() {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	p.statuses[name] = &serverRuntime{cancel: cancel, running: true, last: "启动中", stats: &forward.Stats{}, lastSample: time.Now()}
+	monitor := &runner.SessionMonitor{}
+	p.statuses[name] = &serverRuntime{cancel: cancel, running: true, last: "启动中", stats: &forward.Stats{}, monitor: monitor, lastSample: time.Now()}
 	p.mu.Unlock()
 	p.rebuildServerList()
 	p.refreshDashboard()
@@ -461,7 +493,7 @@ func (p *controlPanel) startSelected() {
 		p.mu.Lock()
 		stats := p.statuses[name].stats
 		p.mu.Unlock()
-		err := runner.RunWithStats(ctx, name, s, stats)
+		err := runner.RunWithMonitor(ctx, name, s, stats, monitor)
 		p.mu.Lock()
 		rt := p.statuses[name]
 		if rt != nil {
@@ -606,7 +638,7 @@ func (p *controlPanel) refreshDashboard() {
 			b.WriteString(selectedDiag.details)
 		}
 	}
-	b.WriteString("\n[gray]提示：体检会在载入/重载后自动执行；按 c 可立即刷新全部延迟。[-]")
+	b.WriteString("\n[gray]提示：每 15 秒自动体检；按 c 可立即检查服务器可达性与当前 SSH 会话。[-]")
 	p.setStatus(b.String())
 }
 

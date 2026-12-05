@@ -23,10 +23,6 @@ func SelectBestEndpoint(server config.Server) (string, []EndpointProbe, error) {
 	if len(hosts) == 0 {
 		return "", nil, fmt.Errorf("no SSH host candidates configured")
 	}
-	if len(hosts) == 1 {
-		return hosts[0], []EndpointProbe{{Host: hosts[0], Address: net.JoinHostPort(hosts[0], fmt.Sprint(server.Port))}}, nil
-	}
-
 	probes := make([]EndpointProbe, 0, len(hosts))
 	bestHost := ""
 	var bestLatency time.Duration

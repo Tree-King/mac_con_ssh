@@ -98,7 +98,7 @@ The GUI is implemented as a pure-Go terminal GUI using tview/tcell, so it runs o
 - an editable YAML configuration pane with save and reload actions;
 - a connection list with running/stopped indicators;
 - start and stop controls for the selected tunnel/service;
-- visual checks for local listen ports, SSH host candidates, direct forwarding targets, and the currently selected lowest-latency SSH endpoint.
+- automatic checks every 15 seconds for local listen ports, SSH host candidates, direct forwarding targets, and the currently active SSH session.
 
 Default CLI builds do not include GUI dependencies. Running `ssh-tunnel gui` from a normal build prints rebuild instructions; use `-tags gui` when packaging the control panel.
 
@@ -138,7 +138,7 @@ ssh-tunnel version
 - TOTP failure: verify `auth.totp_seed`, local time, server time, and PAM/Google Authenticator settings.
 - Local port in use: change `local_port` or stop the process using it.
 - Remote port unreachable: verify `remote_host` and `remote_port` from the SSH server's network namespace.
-- Reconnect does not happen: confirm `reconnect.enabled: true`; `max_retries: 0` means retry forever.
+- Reconnect does not happen: confirm `reconnect.enabled: true`; `max_retries: 0` means retry forever. Enable `keepalive.enabled` to detect silently stale connections after sleep or a network change; requests time out after 10 seconds and trigger reconnection.
 - Unsafe config permissions: run `chmod 600 ~/.ssh-tunnel/config.yaml` on Unix-like systems.
 
 ## Local container testing

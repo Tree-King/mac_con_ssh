@@ -7,17 +7,24 @@ import (
 	"ssh-tunnel/internal/config"
 )
 
-func TestSelectBestEndpointReturnsOnlyHostWithoutProbeDial(t *testing.T) {
-	server := config.Server{Host: "example.com", Port: 22}
-	host, probes, err := SelectBestEndpoint(server)
+func TestSelectBestEndpointRejectsUnreachableSingleHost(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
-		t.Fatalf("SelectBestEndpoint returned error: %v", err)
+		t.Fatalf("Listen returned error: %v", err)
 	}
-	if host != "example.com" {
-		t.Fatalf("host = %q, want example.com", host)
+	addr := ln.Addr().String()
+	_ = ln.Close()
+
+	server := config.Server{Host: "127.0.0.1", Port: ln.Addr().(*net.TCPAddr).Port}
+	host, probes, err := SelectBestEndpoint(server)
+	if err == nil {
+		t.Fatalf("SelectBestEndpoint succeeded for closed address %s", addr)
 	}
-	if len(probes) != 1 || probes[0].Host != "example.com" || probes[0].Err != nil {
-		t.Fatalf("probes = %#v, want single successful metadata probe", probes)
+	if host != "" {
+		t.Fatalf("host = %q, want no selected host", host)
+	}
+	if len(probes) != 1 || probes[0].Address != addr || probes[0].Err == nil {
+		t.Fatalf("probes = %#v, want one failed TCP probe for %s", probes, addr)
 	}
 }
 
