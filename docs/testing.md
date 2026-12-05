@@ -1,4 +1,27 @@
-# Local Linux container test
+# Local reconnect testing
+
+## Silent-disconnect stress test
+
+Run the real OpenSSH reconnect stress test without Docker:
+
+```bash
+./scripts/reconnect-stress.sh
+```
+
+The script builds the current client, generates disposable host and client keys, starts a local OpenSSH server and HTTP target, and runs three silent-disconnect cycles. A controlled TCP proxy keeps established connections open while stopping traffic, simulating the stale connection left by sleep or a network change. Each cycle requires keepalive detection without forwarding traffic, an SSH handshake timeout and retry, and successful HTTP forwarding after recovery.
+
+Requirements: Go, Python 3, curl, `ssh-keygen`, and a local `sshd`. The test uses dynamically allocated loopback ports and removes its temporary files on exit.
+
+To select the cycle count or test a previously built binary:
+
+```bash
+CYCLES=5 ./scripts/reconnect-stress.sh
+CYCLES=1 SSH_TUNNEL_BIN=/path/to/ssh-tunnel ./scripts/reconnect-stress.sh
+```
+
+Set `KEEP_WORK_DIR=1` to retain generated test files and logs. The fixture secret `JBSWY3DPEHPK3PXP` is only a placeholder because the local OpenSSH fixture accepts the generated key without requesting TOTP.
+
+## Local Linux container test
 
 Build and run the test OpenSSH + PAM TOTP container:
 

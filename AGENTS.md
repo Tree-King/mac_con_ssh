@@ -29,7 +29,7 @@
 - `internal/totp/`：TOTP 生成封装。
 - `internal/secrets/`：缺失敏感信息时的终端安全输入。
 - `internal/gui/`：GUI 实现；非 GUI 构建使用 `gui_stub.go`。
-- `scripts/`：单目标与发布构建脚本。
+- `scripts/`：单目标与发布构建脚本，以及真实 OpenSSH 静默断连压测脚本。
 - `test/sshd-totp/`：本地 OpenSSH + PAM TOTP 容器测试 fixture。
 
 ## 开发约定
@@ -54,7 +54,7 @@
 ## 测试注意事项
 
 - 单元测试不应依赖真实外部 SSH 服务；已有测试使用本地 listener 或模拟 SSH server。
-- 容器集成测试参考 `docs/testing.md`，需要 Docker 环境手动运行。
+- 断连重连压测运行 `./scripts/reconnect-stress.sh`，需要本机 `sshd`、Go、Python 3、curl 和 `ssh-keygen`；容器集成测试同样参考 `docs/testing.md`，需要 Docker 环境手动运行。
 - 端口相关测试应使用 `127.0.0.1:0` 动态分配，避免固定端口冲突。
 
 ## 当前上下文提示
