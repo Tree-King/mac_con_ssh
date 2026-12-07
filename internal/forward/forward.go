@@ -118,9 +118,11 @@ func handle(client dialer, f config.Forward, local net.Conn, errc chan<- error, 
 	if err != nil {
 		err = &TargetDialError{Forward: f.Name, Target: formatForwardDestination(f), Err: err}
 		log.Print(err)
-		select {
-		case errc <- err:
-		default:
+		if len(f.DirectTargets) == 0 {
+			select {
+			case errc <- err:
+			default:
+			}
 		}
 		return
 	}

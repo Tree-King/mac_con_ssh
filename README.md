@@ -44,8 +44,10 @@ hosts:
 Local forwards can also balance one local port across multiple ordinary TCP
 `host:port` targets. For every new local connection, `ssh-tunnel` dials each
 direct target from the local machine and uses the reachable target with the
-lowest connection latency. Set `direct: true` for this mode; it does not
-connect to SSH and does not require SSH auth fields:
+lowest connection latency. If every target fails, only that incoming connection
+is rejected; the listener and established connections remain running. Set
+`direct: true` for this mode; it does not connect to SSH and does not require
+SSH auth fields:
 
 ```yaml
 servers:

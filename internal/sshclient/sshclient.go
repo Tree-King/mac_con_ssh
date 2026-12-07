@@ -16,12 +16,18 @@ import (
 )
 
 func Connect(name string, server config.Server) (*ssh.Client, error) {
-	host, probes, err := SelectBestEndpoint(server)
-	if err != nil {
-		LogEndpointSelection(name, "", probes)
-		return nil, err
+	host := ""
+	if hosts := server.HostCandidates(); len(hosts) == 1 {
+		host = hosts[0]
+	} else {
+		selected, probes, err := SelectBestEndpoint(server)
+		if err != nil {
+			LogEndpointSelection(name, "", probes)
+			return nil, err
+		}
+		LogEndpointSelection(name, selected, probes)
+		host = selected
 	}
-	LogEndpointSelection(name, host, probes)
 	keyboard := ssh.KeyboardInteractive(func(user, instruction string, questions []string, echos []bool) ([]string, error) {
 		answers := make([]string, len(questions))
 		for i, q := range questions {

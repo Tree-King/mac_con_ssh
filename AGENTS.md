@@ -48,7 +48,7 @@
 - 支持认证类型由 `config.SupportedAuthTypes` 定义，目前为 `password_totp` 和 `key_totp`。
 - `direct: true` 表示普通 TCP 直连转发，不需要 SSH host、username 或 auth 字段。
 - SSH 模式下可配置 `host` 与 `hosts`，运行时会选择 TCP 可达且延迟最低的候选主机。
-- direct target 模式下每个新连接会探测多个 `direct_targets`，选择可达且延迟最低的目标。
+- direct target 模式下每个新连接会探测多个 `direct_targets`，选择可达且延迟最低的目标；单次全部失败只关闭当前请求，不停止本地监听，也不影响已建立连接。
 - `reconnect.max_retries: 0` 表示无限重试。
 
 ## 测试注意事项

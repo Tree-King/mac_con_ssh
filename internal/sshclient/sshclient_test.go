@@ -91,6 +91,66 @@ func TestConnectKeyTOTPAgainstSimulatedSSHServer(t *testing.T) {
 	}
 }
 
+func TestConnectSingleHostUsesOneTCPConnection(t *testing.T) {
+	_, hostKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("GenerateKey returned error: %v", err)
+	}
+	signer, err := ssh.NewSignerFromKey(hostKey)
+	if err != nil {
+		t.Fatalf("NewSignerFromKey returned error: %v", err)
+	}
+	serverConfig := &ssh.ServerConfig{NoClientAuth: true}
+	serverConfig.AddHostKey(signer)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("Listen returned error: %v", err)
+	}
+	defer listener.Close()
+	var dials atomic.Int32
+	go func() {
+		for {
+			raw, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			dials.Add(1)
+			_, channels, requests, err := ssh.NewServerConn(raw, serverConfig)
+			if err != nil {
+				_ = raw.Close()
+				continue
+			}
+			go ssh.DiscardRequests(requests)
+			go func() {
+				for channel := range channels {
+					_ = channel.Reject(ssh.Prohibited, "no channels in connection count test")
+				}
+			}()
+		}
+	}()
+
+	host, portText, err := net.SplitHostPort(listener.Addr().String())
+	if err != nil {
+		t.Fatalf("SplitHostPort returned error: %v", err)
+	}
+	client, err := Connect("single-host", config.Server{
+		Host:     host,
+		Port:     mustAtoi(t, portText),
+		Username: "tunnel",
+		Auth: config.Auth{
+			Type:     "password_totp",
+			Password: "test-only",
+		},
+	})
+	if err != nil {
+		t.Fatalf("Connect returned error: %v", err)
+	}
+	_ = client.Close()
+	if got := dials.Load(); got != 1 {
+		t.Fatalf("Connect made %d TCP connections for one SSH session, want 1", got)
+	}
+}
+
 func writeOpenSSHPrivateKey(t *testing.T, key ed25519.PrivateKey) string {
 	t.Helper()
 	block, err := ssh.MarshalPrivateKey(key, "test-key")
